@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ApplyWise</title>
+  <style>
+    body { font-family: sans-serif; max-width: 800px; margin: auto; padding: 16px; }
+    input, textarea { display: block; width: 100%; margin-bottom: 8px; padding: 8px; box-sizing: border-box; }
+    table { width: 100%; border-collapse: collapse; margin-top: 24px; }
+    td, th { border-bottom: 1px solid #ccc; padding: 8px; text-align: left; }
+  </style>
+</head>
+<body>
+  <h1>ApplyWise</h1>
+  <form method="post" action="{{ url_for('add') }}">
+    <input name="company" placeholder="Company" required>
+    <input name="role" placeholder="Role" required>
+    <textarea name="job_description" rows="5" placeholder="Job description"></textarea>
+    <button>Add application</button>
+  </form>
+  <table>
+    <tr><th>Company</th><th>Role</th><th>Date</th><th>Status</th></tr>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.company }}</td><td>{{ r.role }}</td><td>{{ r.applied_on }}</td>
+      <td>
+        <form method="post" action="{{ url_for('update_status', app_id=r.id) }}">
+          <select name="status">
+            {% for s in statuses %}<option {% if s == r.status %}selected{% endif %}>{{ s }}</option>{% endfor %}
+          </select>
+          <button>Save</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</body>
+</html>
