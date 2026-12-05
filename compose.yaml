@@ -1,0 +1,26 @@
+services:
+  web:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      DATABASE_URL: postgresql://applywise:${DB_PASSWORD}@db:5432/applywise
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: applywise
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: applywise
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U applywise"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  db-data:
