@@ -1,12 +1,18 @@
 import os
 import sqlite3
+import uuid
 from contextlib import closing
 
 import psycopg
 from flask import Flask, abort, redirect, render_template, request, url_for
 from psycopg.rows import dict_row
+from pypdf import PdfReader
+
+from matcher import match
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024  # 2 MB upload limit
+UPLOAD_DIR = os.environ.get("UPLOAD_DIR", "uploads")
 DB_PATH = os.environ.get("DB_PATH", "tracker.db")
 DATABASE_URL = os.environ.get("DATABASE_URL")  # set this to use PostgreSQL
 STATUSES = ["Applied", "Interview", "Offer", "Rejected"]
@@ -35,11 +41,31 @@ def init_db():
         status TEXT NOT NULL DEFAULT 'Applied',
         applied_on DATE NOT NULL DEFAULT CURRENT_DATE
     )""")
+    query("""CREATE TABLE IF NOT EXISTS matches (
+        application_id INTEGER PRIMARY KEY,
+        resume_file TEXT NOT NULL,
+        score INTEGER,
+        missing TEXT
+    )""")
+
+
+def read_resume(upload):
+    """Return the text of an uploaded PDF, or stop with an error."""
+    try:
+        text = " ".join(page.extract_text() for page in PdfReader(upload.stream).pages)
+    except Exception:
+        abort(400, "Could not read that file. Upload a PDF resume.")
+    if not text.strip():
+        abort(400, "No text found in the PDF. Scanned images are not supported.")
+    upload.stream.seek(0)
+    return text
 
 
 @app.get("/")
 def home():
-    rows = query("SELECT * FROM applications ORDER BY id DESC")
+    rows = query("""SELECT a.*, m.score, m.missing FROM applications a
+                    LEFT JOIN matches m ON m.application_id = a.id
+                    ORDER BY a.id DESC""")
     return render_template("index.html", rows=rows, statuses=STATUSES)
 
 
@@ -49,8 +75,19 @@ def add():
     role = request.form.get("role", "").strip()
     if not company or not role:
         abort(400, "Company and role are required")
-    query("INSERT INTO applications (company, role, job_description) VALUES (?, ?, ?)",
-          (company, role, request.form.get("job_description", "")))
+    job_description = request.form.get("job_description", "")
+    upload = request.files.get("resume")
+    resume_text = read_resume(upload) if upload and upload.filename else None
+    new_id = query("""INSERT INTO applications (company, role, job_description)
+                      VALUES (?, ?, ?) RETURNING id""",
+                   (company, role, job_description))[0]["id"]
+    if resume_text:
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
+        filename = f"{uuid.uuid4().hex}.pdf"  # never trust the user's file name
+        upload.save(os.path.join(UPLOAD_DIR, filename))
+        score, missing = match(job_description, resume_text)
+        query("INSERT INTO matches VALUES (?, ?, ?, ?)",
+              (new_id, filename, score, ", ".join(missing)))
     return redirect(url_for("home"))
 
 

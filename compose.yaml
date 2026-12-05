@@ -5,6 +5,8 @@ services:
       - "5000:5000"
     environment:
       DATABASE_URL: postgresql://applywise:${DB_PASSWORD}@db:5432/applywise
+    volumes:
+      - app-data:/data
     depends_on:
       db:
         condition: service_healthy
@@ -23,4 +25,5 @@ services:
       retries: 10
 
 volumes:
+  app-data:
   db-data:
